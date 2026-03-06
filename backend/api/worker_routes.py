@@ -1,50 +1,150 @@
 from fastapi import APIRouter
 from models import WorkerProfile, WorkerResult, ReskillingStep
-import random
+import os
+import json
+import sqlite3
+from database import SessionLocal, JobListing
+import requests
+from datetime import datetime, timedelta
 
 router = APIRouter()
 
 @router.post("/process", response_model=WorkerResult)
 def process_worker_profile(profile: WorkerProfile):
     """
-    Takes the worker profile (especially the write-up) and maps it against
-    live L1 Market Data to generate a Risk Score and Reskilling Path.
+    Takes the worker profile and maps it against live L1 Market Data
+    to generate a Risk Score and Reskilling Path using Gemini 2.5 Flash.
     """
-    # Demonstration Logic (in a real scenario, this would call an LLM with L1 data)
-    title = profile.job_title.lower()
+    title = profile.job_title
     city = profile.city
     
-    # Simple heuristic for demo based on presentation example
-    if "bpo" in title or "call" in title or "support" in title:
-        risk_score = 74 + random.randint(0, 15) # High risk
-        target_role = "AI Content Reviewer"
-        risk_factors = [
-            f"{title.capitalize()} hiring -34% in {city}",
-            "AI tool mentions in JDs +40%",
-            "vs peers: top 15% at-risk"
-        ]
-        reskilling_path = [
-            ReskillingStep(week="Wk 1-3", course_name="NPTEL Data Basics", platform="IIT Madras", duration_hours=18, link="https://nptel.ac.in"),
-            ReskillingStep(week="Wk 4-5", course_name="SWAYAM AI Fundamentals", platform="SWAYAM", duration_hours=10, link="https://swayam.gov.in"),
-            ReskillingStep(week="Wk 6-8", course_name="PMKVY Digital Mktg", platform="Nagpur Centre", duration_hours=30, link="https://pmkvyofficial.org"),
-        ]
-        risk_level = "HIGH RISK"
-    else:
-        risk_score = random.randint(10, 40) # Lower risk
-        target_role = f"Senior {title.capitalize()}"
-        risk_factors = [
-            f"Stable demand for {title} in {city}",
-            "Requires human-in-the-loop validation"
-        ]
-        reskilling_path = [
-            ReskillingStep(week="Wk 1-2", course_name="Advanced Tooling", platform="SWAYAM", duration_hours=10, link="https://swayam.gov.in")
-        ]
-        risk_level = "LOW RISK"
+    db = SessionLocal()
+    city_jobs = db.query(JobListing).filter(JobListing.city == city).count()
+    
+    now = datetime.utcnow()
+    thirty_days_ago = now - timedelta(days=30)
+    sixty_days_ago = now - timedelta(days=60)
+    
+    # Live dynamic metrics for the specific role
+    recent_jobs = db.query(JobListing).filter(
+        JobListing.city == city,
+        JobListing.title.ilike(f"%{title}%"),
+        JobListing.scraped_at >= thirty_days_ago
+    ).all()
+    
+    older_jobs_count = db.query(JobListing).filter(
+        JobListing.city == city,
+        JobListing.title.ilike(f"%{title}%"),
+        JobListing.scraped_at >= sixty_days_ago,
+        JobListing.scraped_at < thirty_days_ago
+    ).count()
+    
+    db.close()
 
-    return WorkerResult(
-        risk_score=risk_score,
-        risk_level=risk_level,
-        risk_factors=risk_factors,
-        target_role=target_role,
-        reskilling_path=reskilling_path
-    )
+    recent_count = len(recent_jobs)
+    old_count = older_jobs_count if older_jobs_count > 0 else max(1, recent_count // 2)
+    hiring_trend = ((recent_count - old_count) / old_count) * 100
+
+    ai_mentions = 0
+    valid_jobs = 0
+    for job in recent_jobs:
+        skills = job.skills
+        if isinstance(skills, str):
+            try: skills = json.loads(skills)
+            except: skills = []
+        skills_lower = [s.lower() for s in skills] if skills else []
+        if any("ai" in s or "prompt" in s or "machine" in s or "chatbot" in s or "autom" in s for s in skills_lower):
+            ai_mentions += 1
+        valid_jobs += 1
+        
+    ai_penetration = (ai_mentions / valid_jobs * 100) if valid_jobs > 0 else 0
+    
+    try:
+        api_key = os.environ.get("GEMINI_API_KEY", "").replace("key=", "").strip()
+        if not api_key:
+             raise ValueError("GEMINI_API_KEY is not configured")
+             
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+        prompt = f"""
+        Act as an AI Workforce Intelligence Engine.
+        Analyze this worker profile:
+        Title: {title}
+        City: {city}
+        Years Experience: {profile.experience_years}
+        Write-up: {profile.write_up}
+        
+        Live Market Data Context (Do NOT use predefined roles):
+        Total recent {title} jobs in {city}: {recent_count} (out of {city_jobs} general local jobs)
+        Hiring Trend (Last 30 days): {hiring_trend:.1f}% volume growth/decline
+        AI Skill Penetration in local {title} descriptions: {ai_penetration:.1f}%
+        
+        CRITICAL RULES FOR SCORING:
+        - Determine AI Risk strictly using the mathematical trends above!
+        - If the Hiring Trend is deeply negative (less than -10%) AND AI Skill Penetration is high (over 20%), the vulnerability score should be HIGH (75-100).
+        - If the Hiring Trend is positive AND AI Penetration is high, the vulnerability is LOW (15-40) because AI is creating new jobs/augmenting.
+        - If AI Penetration is 0, base the score primarily on whether their manual write-up tasks are generally automatable based on standard industry knowledge.
+        
+        Calculate an AI Risk Score (0-100) and identify a Safer Target Role and a step-by-step Reskilling Path.
+        Return ONLY a matching JSON structure exactly like this:
+        {{
+            "risk_score": 75,
+            "risk_level": "HIGH RISK",
+            "risk_factors": ["High AI automation in data entry", "Hiring in Pune declined by 20%"],
+            "target_role": "Data Analyst (AI-Assisted)",
+            "reskilling_path": [
+                {{"week": "Week 1-2", "course_name": "Prompt Engineering Basics", "platform": "Coursera", "duration_hours": 10, "link": "https://coursera.org/..."}}
+            ]
+        }}
+        """
+        
+        payload = {
+            "contents": [{"parts": [{"text": prompt}]}]
+        }
+        
+        res = requests.post(url, json=payload, timeout=30)
+        
+        if res.status_code != 200:
+            raise ValueError(f"API Error {res.status_code}: {res.text}")
+            
+        json_data = res.json()
+        try:
+            text = json_data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        except (KeyError, IndexError):
+            raise ValueError(f"Unexpected API Response format: {json_data}")
+            
+        if text.startswith("```json"):
+            text = text[7:]
+        elif text.startswith("```"):
+            text = text[3:]
+        if text.endswith("```"):
+            text = text[:-3]
+            
+        data = json.loads(text.strip())
+        
+        path = []
+        for step in data.get("reskilling_path", []):
+            path.append(ReskillingStep(
+                week=step.get("week", "Wk 1"),
+                course_name=step.get("course_name", "Unknown"),
+                platform=step.get("platform", "Unknown"),
+                duration_hours=step.get("duration_hours", 0),
+                link=step.get("link", "")
+            ))
+            
+        return WorkerResult(
+            risk_score=data.get("risk_score", 50),
+            risk_level=data.get("risk_level", "MEDIUM RISK"),
+            risk_factors=data.get("risk_factors", []),
+            target_role=data.get("target_role", "Unknown"),
+            reskilling_path=path
+        )
+    except Exception as e:
+        print("Error processing worker profile:", e)
+        # Fallback if Gemini fails or JSON is malformed
+        return WorkerResult(
+            risk_score=50,
+            risk_level="MEDIUM RISK",
+            risk_factors=[str(e)],
+            target_role=f"Senior {title}",
+            reskilling_path=[]
+        )

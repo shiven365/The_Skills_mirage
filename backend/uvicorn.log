@@ -1,0 +1,8 @@
+INFO:     Will watch for changes in these directories: ['C:\\Users\\Shiven\\OneDrive\\Desktop\\The_Skills_mirage\\backend']
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     Started reloader process [35676] using StatReload
+INFO:     Started server process [24448]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+WARNING:  StatReload detected changes in 'api\chat_routes.py'. Reloading...
+ 

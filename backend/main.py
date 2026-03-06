@@ -1,8 +1,16 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from api import market_routes, worker_routes, chat_routes
+from services.scraper import scraper_service
+from dotenv import load_dotenv
+
+load_dotenv()
 
 app = FastAPI(title="The Skills Mirage API", description="Backend for The Skills Mirage workforce intelligence system")
+
+@app.on_event("startup")
+def startup_event():
+    scraper_service.start_background_scraping()
 
 # Configure CORS for frontend access
 app.add_middleware(

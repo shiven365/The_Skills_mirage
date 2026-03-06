@@ -33,7 +33,13 @@ class ReskillingStep(BaseModel):
     duration_hours: int
     link: str
 
+class WorkerProfileSummary(BaseModel):
+    extracted_skills: List[str]
+    missing_skills: List[str]
+    industry: str
+
 class WorkerResult(BaseModel):
+    profile_summary: Optional[WorkerProfileSummary] = None
     risk_score: int
     risk_level: str
     risk_factors: List[str]
