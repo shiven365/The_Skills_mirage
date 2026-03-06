@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import './WorkerApp.css';
 import Chatbot from './Chatbot';
+import Heatmap from './Heatmap';
 
 const WorkerApp = () => {
     const [formData, setFormData] = useState({
@@ -109,6 +110,9 @@ const WorkerApp = () => {
 
                     {error && <div className="error-message">{error}</div>}
                 </form>
+
+                {/* Always-on Market Context */}
+                <Heatmap />
             </div>
 
             {/* Right Column: Output Results */}
