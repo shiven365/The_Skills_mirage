@@ -1,5 +1,9 @@
 # Python
 backend/venv/
+.env
+backend/jobs.db 
+backend/courses.db 
+backend/course_extractions_20.json
 __pycache__/
 *.pyc
 .env

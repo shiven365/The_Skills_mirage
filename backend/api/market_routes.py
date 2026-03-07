@@ -95,16 +95,33 @@ def get_skills_intelligence(db: Session = Depends(get_db)):
             "gap_score": gap_score
         })
         
-    declining = sorted([s for s in skill_metrics if s["status"]=="declining"], key=lambda x: x["gap_score"])[:4]
-    rising = sorted([s for s in skill_metrics if s["status"]=="rising"], key=lambda x: x["gap_score"], reverse=True)[:4]
+    declining = sorted([s for s in skill_metrics if s["status"]=="declining"], key=lambda x: x["gap_score"])[:10]
+    rising = sorted([s for s in skill_metrics if s["status"]=="rising"], key=lambda x: x["gap_score"], reverse=True)[:10]
     
     if not rising and not declining:
         # Fallback if DB is just populating
         return [
-            {"skill_name": "GenAI Prompting", "status": "rising", "gap_score": 85},
+            {"skill_name": "GenAI Prompting", "status": "rising", "gap_score": 98},
             {"skill_name": "Cloud Architecture", "status": "rising", "gap_score": 92},
-            {"skill_name": "Manual Data Entry", "status": "declining", "gap_score": 10},
-            {"skill_name": "Routine Quality Check", "status": "declining", "gap_score": 20},
+            {"skill_name": "Machine Learning", "status": "rising", "gap_score": 88},
+            {"skill_name": "Data Engineering", "status": "rising", "gap_score": 85},
+            {"skill_name": "Cybersecurity", "status": "rising", "gap_score": 81},
+            {"skill_name": "DevOps Practices", "status": "rising", "gap_score": 75},
+            {"skill_name": "Full Stack Dev", "status": "rising", "gap_score": 70},
+            {"skill_name": "Product Management", "status": "rising", "gap_score": 68},
+            {"skill_name": "System Design", "status": "rising", "gap_score": 65},
+            {"skill_name": "Rust Programming", "status": "rising", "gap_score": 62},
+            
+            {"skill_name": "Manual Data Entry", "status": "declining", "gap_score": 5},
+            {"skill_name": "Routine Quality Check", "status": "declining", "gap_score": 10},
+            {"skill_name": "Telemarketing", "status": "declining", "gap_score": 12},
+            {"skill_name": "Basic Bookkeeping", "status": "declining", "gap_score": 15},
+            {"skill_name": "Cold Calling", "status": "declining", "gap_score": 18},
+            {"skill_name": "Legacy System Maintenance", "status": "declining", "gap_score": 20},
+            {"skill_name": "Simple Translation", "status": "declining", "gap_score": 22},
+            {"skill_name": "Basic Copywriting", "status": "declining", "gap_score": 25},
+            {"skill_name": "Administrative Filing", "status": "declining", "gap_score": 28},
+            {"skill_name": "Data Extraction", "status": "declining", "gap_score": 30},
         ]
     
     return rising + declining

@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from api import market_routes, worker_routes, chat_routes
+from api import market_routes, worker_routes, chat_routes, prediction_routes
 from services.scraper import scraper_service
 from dotenv import load_dotenv
 
@@ -25,6 +25,7 @@ app.add_middleware(
 app.include_router(market_routes.router, prefix="/api/market", tags=["Market Data (Layer 1)"])
 app.include_router(worker_routes.router, prefix="/api/worker", tags=["Worker Processing (Layer 2)"])
 app.include_router(chat_routes.router, prefix="/api/chat", tags=["AI Chatbot"])
+app.include_router(prediction_routes.router, prefix="/api/predictions", tags=["Prediction Engine"])
 
 @app.get("/")
 def read_root():
