@@ -68,9 +68,23 @@ def chat_with_bot(request: ChatRequest):
         if os.path.exists("courses.db"):
             conn = sqlite3.connect("courses.db")
             cursor = conn.cursor()
-            # Fetch random mixed courses or simulate basic matching
-            cursor.execute("SELECT course_name, provider, course_url, duration, abstract FROM courses LIMIT 8") 
+            # Fetch courses dynamically based on user's job title
+            search_term = profile.job_title if profile.job_title else "technology"
+            search_pattern = f"%{search_term}%"
+            
+            query = """
+                SELECT course_name, provider, course_url, duration, abstract 
+                FROM courses 
+                WHERE keywords LIKE ? OR course_name LIKE ? OR abstract LIKE ?
+                LIMIT 8
+            """
+            cursor.execute(query, (search_pattern, search_pattern, search_pattern)) 
             courses = cursor.fetchall()
+            
+            # Fallback to random courses if no specific matches found
+            if not courses:
+                cursor.execute("SELECT course_name, provider, course_url, duration, abstract FROM courses LIMIT 8")
+                courses = cursor.fetchall()
             if courses:
                 courses_info = "\\n".join([f"- {c[0]} by {c[1]} ({c[3]}) - Link: {c[2]}\\n  Abstract: {c[4][:100]}..." for c in courses])
             conn.close()
